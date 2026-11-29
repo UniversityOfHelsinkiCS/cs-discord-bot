@@ -123,6 +123,7 @@ CLIENT_SECRET=your-client-secret
 DISCORD_REDIRECT_URL=your-client-oauth2-redirect-url-with-identify-guilds.join
 DISCORD_SERVER_INVITE=your-discord-server-invite
 DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks
+DISCORD_WEBHOOK_ID=id-of-the-webhook
 DISCORD_WEBHOOK_TOKEN=token-of-the-webhook
 PORT=your-custom-backend-port
 SESSION_SECRET=server-session-secret
@@ -142,6 +143,7 @@ SCAM_IMAGE_DEBUG=false
 | `DISCORD_REDIRECT_URL` | `<website URL>/discordAuth`, e.g. `http://localhost:3000/discordAuth`. Add the same URL under Redirects on the OAuth2 tab. The website asks for the `identify` and `guilds.join` scopes. |
 | `DISCORD_SERVER_INVITE` | Permanent invite link to the server. |
 | `DISCORD_WEBHOOK_URL` | Discord webhook base URL without ID or token: `https://discord.com/api/webhooks`. |
+| `DISCORD_WEBHOOK_ID` | ID of the channel webhook. `POST /webhooks/<id>` is only forwarded when the ID matches. |
 | `DISCORD_WEBHOOK_TOKEN` | Token of the channel webhook. `POST /webhooks/<webhook id>` forwards its JSON body to that webhook. |
 | `PORT` | Port of the companion website, e.g. `3000`. |
 | `SESSION_SECRET` | Any random string. Signs the website's session cookies. |

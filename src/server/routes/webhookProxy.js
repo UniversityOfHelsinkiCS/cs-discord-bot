@@ -3,7 +3,11 @@ const axios = require("axios");
 const router = require("express").Router();
 
 router.post("/:webhookId", async (req, res) => {
-  const webhookUrl = `${process.env.DISCORD_WEBHOOK_URL}/${req.params.webhookId}/${process.env.DISCORD_WEBHOOK_TOKEN}`;
+  if (req.params.webhookId !== process.env.DISCORD_WEBHOOK_ID) {
+    res.sendStatus(404);
+    return;
+  }
+  const webhookUrl = `${process.env.DISCORD_WEBHOOK_URL}/${process.env.DISCORD_WEBHOOK_ID}/${process.env.DISCORD_WEBHOOK_TOKEN}`;
   const webhookData = req.body;
   try {
     await axios.post(webhookUrl, webhookData, {
