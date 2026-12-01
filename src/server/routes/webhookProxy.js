@@ -75,6 +75,10 @@ const answerBodyErrors = (error, req, res, next) => {
     res.status(400).send("The message is not valid JSON.");
     return;
   }
+  if (error.type === "encoding.unsupported") {
+    res.status(415).send("Compressed messages are not supported. Send plain JSON.");
+    return;
+  }
   next(error);
 };
 
@@ -83,7 +87,7 @@ router.post(
   webhookRateLimit,
   requireWebhookConfig,
   requireJson,
-  express.json({ limit: MAX_BODY_BYTES, strict: false }),
+  express.json({ limit: MAX_BODY_BYTES, strict: false, inflate: false }),
   requireValidMessage,
   forwardToDiscord
 );

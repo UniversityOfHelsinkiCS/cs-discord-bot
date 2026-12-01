@@ -1,6 +1,7 @@
 const express = require("express");
 const supertest = require("supertest");
 const axios = require("axios");
+const zlib = require("zlib");
 const { logError } = require("../../src/discordBot/services/logger");
 const { webhookRateLimitStore, MAX_REQUESTS_PER_WINDOW } = require("../../src/server/webhookRateLimit");
 
@@ -167,6 +168,21 @@ test("malformed JSON answers 400", async () => {
     .expect(400);
   expect(response.text).toBe("The message is not valid JSON.");
 });
+
+test.each(["gzip", "deflate", "br"])(
+  "a %s compressed body answers 415 without a request to Discord",
+  async (encoding) => {
+    const compress = { gzip: zlib.gzipSync, deflate: zlib.deflateSync, br: zlib.brotliCompressSync }[encoding];
+    const response = await api
+      .post(`/webhooks/${allowedId}`)
+      .set("Content-Type", "application/json")
+      .set("Content-Encoding", encoding)
+      .send(compress(JSON.stringify(message)))
+      .expect(415);
+    expect(response.text).toBe("Compressed messages are not supported. Send plain JSON.");
+    expect(axios.post).not.toHaveBeenCalled();
+  }
+);
 
 test("a non-JSON body answers 415", async () => {
   await api.post(`/webhooks/${allowedId}`).set("Content-Type", "text/plain").send("hello").expect(415);
