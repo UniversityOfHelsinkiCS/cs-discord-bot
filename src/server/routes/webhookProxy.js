@@ -3,6 +3,7 @@ const axios = require("axios");
 const express = require("express");
 const { logError } = require("../../discordBot/services/logger");
 const { validateWebhookMessage, InvalidMessage } = require("../validateWebhookMessage");
+const { webhookRateLimit } = require("../webhookRateLimit");
 
 const MAX_BODY_BYTES = 1000;
 
@@ -79,6 +80,7 @@ const answerBodyErrors = (error, req, res, next) => {
 
 router.post(
   "/:webhookId",
+  webhookRateLimit,
   requireWebhookConfig,
   requireJson,
   express.json({ limit: MAX_BODY_BYTES, strict: false }),

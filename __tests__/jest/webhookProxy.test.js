@@ -2,6 +2,7 @@ const express = require("express");
 const supertest = require("supertest");
 const axios = require("axios");
 const { logError } = require("../../src/discordBot/services/logger");
+const { webhookRateLimitStore, MAX_REQUESTS_PER_WINDOW } = require("../../src/server/webhookRateLimit");
 
 jest.mock("axios");
 jest.mock("../../src/discordBot/services/logger");
@@ -21,6 +22,7 @@ const message = { content: "hello" };
 
 beforeEach(() => {
   jest.clearAllMocks();
+  webhookRateLimitStore.resetAll();
   Object.assign(process.env, webhookEnv);
   axios.post.mockResolvedValue({});
 });
@@ -165,5 +167,23 @@ test.each([
     .send(JSON.stringify(body))
     .expect(400);
   expect(response.text).toContain(expectedText);
+  expect(axios.post).not.toHaveBeenCalled();
+});
+
+test("requests over the per-minute limit answer 429 without a request to Discord", async () => {
+  for (let i = 0; i < MAX_REQUESTS_PER_WINDOW; i++) {
+    await api.post(`/webhooks/${allowedId}`).send(message).expect(200);
+  }
+  const response = await api.post(`/webhooks/${allowedId}`).send(message).expect(429);
+  expect(response.text).toContain(`At most ${MAX_REQUESTS_PER_WINDOW} messages per minute`);
+  expect(response.headers).toHaveProperty("retry-after");
+  expect(axios.post).toHaveBeenCalledTimes(MAX_REQUESTS_PER_WINDOW);
+});
+
+test("requests to a wrong webhook id count towards the limit", async () => {
+  for (let i = 0; i < MAX_REQUESTS_PER_WINDOW; i++) {
+    await api.post("/webhooks/123").send(message).expect(404);
+  }
+  await api.post(`/webhooks/${allowedId}`).send(message).expect(429);
   expect(axios.post).not.toHaveBeenCalled();
 });
