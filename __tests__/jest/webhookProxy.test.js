@@ -13,7 +13,6 @@ const webhookEnv = {
 };
 
 const app = express();
-app.use(express.json());
 app.use("/webhooks", require("../../src/server/routes/webhookProxy"));
 const api = supertest(app);
 
@@ -30,7 +29,7 @@ test("the allowed webhook is forwarded with its body and query", async () => {
   await api.post(`/webhooks/${allowedId}?wait=true`).send(message).expect(200);
   expect(axios.post).toHaveBeenCalledWith(
     `https://discord.com/api/webhooks/${allowedId}/webhook-token`,
-    message,
+    { ...message, allowed_mentions: { parse: [] } },
     expect.objectContaining({ params: { wait: "true" } })
   );
   expect(logError).not.toHaveBeenCalled();
@@ -57,4 +56,114 @@ test("a failed forward answers 500", async () => {
   axios.post.mockRejectedValue(new Error("Discord down"));
   await api.post(`/webhooks/${allowedId}`).send(message).expect(500);
   expect(logConsoleError).toHaveBeenCalled();
+});
+
+const failureEmbed = {
+  embeds: [
+    {
+      title: "Failure Details",
+      color: 15158332,
+      description: [
+        "**Repository:** example-org/example-app",
+        "**Branch:** main",
+        "**Commit:** 0123456789abcdef0123456789abcdef01234567",
+        "**Message:** Fix the failing test",
+        "**Author:** Example Author",
+        "**Workflow:** Build and deploy",
+        "**Job:** deployment_pipeline",
+        "",
+        "[View Commit](https://github.com/example-org/example-app/commit/0123456789abcdef0123456789abcdef01234567)",
+        "[View Workflow Run](https://github.com/example-org/example-app/actions/runs/1000000001)"
+      ].join("\n")
+    }
+  ]
+};
+
+test("a GitHub Actions failure embed is forwarded", async () => {
+  await api.post(`/webhooks/${allowedId}`).send(failureEmbed).expect(200);
+  expect(axios.post).toHaveBeenCalledWith(
+    expect.any(String),
+    { ...failureEmbed, allowed_mentions: { parse: [] } },
+    expect.anything()
+  );
+});
+
+test("an embed with fields, footer, author and GitHub urls is forwarded", async () => {
+  const embed = {
+    title: "Build",
+    url: "https://github.com/org/repo",
+    timestamp: "2026-11-30T12:00:00Z",
+    fields: [{ name: "Status", value: "failed", inline: true }],
+    footer: { text: "CI" },
+    author: { name: "bot", url: "https://github.com/bot" }
+  };
+  await api
+    .post(`/webhooks/${allowedId}`)
+    .send({ username: "CI", embeds: [embed] })
+    .expect(200);
+  expect(axios.post).toHaveBeenCalledTimes(1);
+});
+
+test("a body over 1000 bytes answers 413", async () => {
+  const response = await api
+    .post(`/webhooks/${allowedId}`)
+    .send({ content: "a".repeat(1000) })
+    .expect(413);
+  expect(response.text).toContain("1000");
+  expect(axios.post).not.toHaveBeenCalled();
+});
+
+test("a request without a body answers 400", async () => {
+  const response = await api.post(`/webhooks/${allowedId}`).expect(400);
+  expect(response.text).toBe("The message is empty.");
+});
+
+test("malformed JSON answers 400", async () => {
+  const response = await api
+    .post(`/webhooks/${allowedId}`)
+    .set("Content-Type", "application/json")
+    .send('{"content": ')
+    .expect(400);
+  expect(response.text).toBe("The message is not valid JSON.");
+});
+
+test("a non-JSON body answers 415", async () => {
+  await api.post(`/webhooks/${allowedId}`).set("Content-Type", "text/plain").send("hello").expect(415);
+  await api.post(`/webhooks/${allowedId}`).attach("file", Buffer.from("image"), "cat.png").expect(415);
+  expect(axios.post).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["an empty object", {}, "The message is empty."],
+  ["blank content", { content: "   " }, "The message is empty."],
+  ["an embed without text", { embeds: [{ color: 1 }] }, "The message is empty."],
+  ["an array", [message], "message must be an object."],
+  ["a string", "hello", "message must be an object."],
+  ["non-text content", { content: 5 }, "content must be text."],
+  ["an avatar image", { content: "hi", avatar_url: "https://github.com/a.png" }, "message.avatar_url is not allowed"],
+  ["attachments", { content: "hi", attachments: [] }, "message.attachments is not allowed"],
+  ["components", { content: "hi", components: [] }, "message.components is not allowed"],
+  ["an embed image", { embeds: [{ title: "a", image: { url: "https://github.com/a.png" } }] }, "embeds[0].image"],
+  ["an embed thumbnail", { embeds: [{ title: "a", thumbnail: { url: "https://github.com/a" } }] }, "thumbnail"],
+  ["a footer icon", { embeds: [{ footer: { text: "a", icon_url: "https://github.com/a" } }] }, "icon_url"],
+  ["an author icon", { embeds: [{ author: { name: "a", icon_url: "https://github.com/a" } }] }, "icon_url"],
+  ["a non-GitHub link", { content: "see https://example.com" }, "https://example.com"],
+  ["a masked non-GitHub link", { content: "[GitHub](https://evil.com/github.com)" }, "https://evil.com"],
+  ["a GitHub-lookalike host", { content: "https://github.com.evil.com/x" }, "github.com.evil.com"],
+  ["userinfo spoofing", { content: "https://github.com@evil.com/x" }, "evil.com"],
+  ["a non-http link", { content: "ftp://github.com/x" }, "ftp://github.com/x"],
+  ["a non-GitHub embed url", { embeds: [{ title: "a", url: "https://example.com" }] }, "embeds[0].url"],
+  ["a non-GitHub field link", { embeds: [{ fields: [{ name: "a", value: "http://x.io" }] }] }, "fields[0].value"],
+  ["too many embeds", { embeds: Array(11).fill({ title: "a" }) }, "at most 10"],
+  ["a non-integer color", { embeds: [{ title: "a", color: "red" }] }, "color"],
+  ["a bad timestamp", { embeds: [{ title: "a", timestamp: "yesterday" }] }, "timestamp"],
+  ["a non-boolean inline", { embeds: [{ fields: [{ name: "a", value: "b", inline: "yes" }] }] }, "inline"]
+])("%s answers 400", async (_, body, expectedText) => {
+  const response = await api
+    .post(`/webhooks/${allowedId}`)
+    .set("Content-Type", "application/json")
+    .send(JSON.stringify(body))
+    .expect(400);
+  expect(response.text).toContain(expectedText);
+  expect(axios.post).not.toHaveBeenCalled();
 });

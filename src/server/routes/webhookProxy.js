@@ -1,9 +1,14 @@
 require("dotenv").config({ quiet: true });
 const axios = require("axios");
-const router = require("express").Router();
+const express = require("express");
 const { logError } = require("../../discordBot/services/logger");
+const { validateWebhookMessage, InvalidMessage } = require("../validateWebhookMessage");
 
-router.post("/:webhookId", async (req, res) => {
+const MAX_BODY_BYTES = 1000;
+
+const router = express.Router();
+
+const requireWebhookConfig = (req, res, next) => {
   const { DISCORD_WEBHOOK_URL, DISCORD_WEBHOOK_ID, DISCORD_WEBHOOK_TOKEN } = process.env;
   if (!DISCORD_WEBHOOK_URL || !DISCORD_WEBHOOK_ID || !DISCORD_WEBHOOK_TOKEN) {
     logError(
@@ -18,22 +23,68 @@ router.post("/:webhookId", async (req, res) => {
     res.sendStatus(404);
     return;
   }
-  const webhookUrl = `${DISCORD_WEBHOOK_URL}/${DISCORD_WEBHOOK_ID}/${DISCORD_WEBHOOK_TOKEN}`;
-  const webhookData = req.body;
-  try {
-    await axios.post(webhookUrl, webhookData, {
-      params: req.query,
-      headers: {
-        "Content-Type": req.headers["Content-Type"]
-      }
-    });
-    res.status(200).send("Webhook sent successfully");
+  next();
+};
+
+const requireJson = (req, res, next) => {
+  const hasBody = Number(req.headers["content-length"] ?? 0) > 0 || req.headers["transfer-encoding"] !== undefined;
+  if (!hasBody) {
+    res.status(400).send("The message is empty.");
     return;
+  }
+  if (!req.is("application/json")) {
+    res.status(415).send("The message must be sent as JSON with Content-Type: application/json.");
+    return;
+  }
+  next();
+};
+
+const requireValidMessage = (req, res, next) => {
+  try {
+    validateWebhookMessage(req.body);
+    next();
+  } catch (error) {
+    if (!(error instanceof InvalidMessage)) throw error;
+    res.status(400).send(error.message);
+  }
+};
+
+const forwardToDiscord = async (req, res) => {
+  const { DISCORD_WEBHOOK_URL, DISCORD_WEBHOOK_ID, DISCORD_WEBHOOK_TOKEN } = process.env;
+  const webhookUrl = `${DISCORD_WEBHOOK_URL}/${DISCORD_WEBHOOK_ID}/${DISCORD_WEBHOOK_TOKEN}`;
+  try {
+    await axios.post(
+      webhookUrl,
+      { ...req.body, allowed_mentions: { parse: [] } },
+      { params: req.query, headers: { "Content-Type": "application/json" } }
+    );
+    res.status(200).send("Webhook sent successfully");
   } catch (error) {
     console.error(error);
     res.status(500).send("Internal server error");
+  }
+};
+
+const answerBodyErrors = (error, req, res, next) => {
+  if (error.type === "entity.too.large") {
+    res.status(413).send(`The message is too large. The maximum size is ${MAX_BODY_BYTES} bytes.`);
     return;
   }
-});
+  if (error.type === "entity.parse.failed") {
+    res.status(400).send("The message is not valid JSON.");
+    return;
+  }
+  next(error);
+};
+
+router.post(
+  "/:webhookId",
+  requireWebhookConfig,
+  requireJson,
+  express.json({ limit: MAX_BODY_BYTES, strict: false }),
+  requireValidMessage,
+  forwardToDiscord
+);
+router.use(answerBodyErrors);
 
 module.exports = router;
