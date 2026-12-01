@@ -45,7 +45,6 @@ module.exports = (sequelize) => {
   app.use("/join", discordJoinRoute);
   app.use("/authenticate_faculty", facultyAuthRoute);
 
-  app.use(express.json());
   app.use("/webhooks", webhookProxyRoute);
 
   app.use(Sentry.expressErrorHandler());
