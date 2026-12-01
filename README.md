@@ -144,7 +144,7 @@ SCAM_IMAGE_DEBUG=false
 | `DISCORD_SERVER_INVITE` | Permanent invite link to the server. |
 | `DISCORD_WEBHOOK_URL` | Discord webhook base URL without ID or token: `https://discord.com/api/webhooks`. |
 | `DISCORD_WEBHOOK_ID` | ID of the channel webhook. `POST /webhooks/<id>` is only forwarded when the ID matches. |
-| `DISCORD_WEBHOOK_TOKEN` | Token of the channel webhook. `POST /webhooks/<webhook id>` forwards its JSON body to that webhook. The body is at most 1000 bytes and may only contain `content`, `username` and `embeds` with text fields (title, description, url, color, timestamp, fields, footer text, author name and url). Links must point to github.com. Images, attachments and components are rejected with a 400 that names the offending field, and mentions never ping. Each IP can send at most 10 requests per minute; more answer 429. |
+| `DISCORD_WEBHOOK_TOKEN` | Token of the channel webhook. `POST /webhooks/<webhook id>` forwards its JSON body to that webhook. The body is at most 3000 bytes and may only contain `content`, `username` and `embeds` with text fields (title, description, url, color, timestamp, fields, footer text, author name and url). Links must point to github.com. Images, attachments and components are rejected with a 400 that names the offending field, and mentions never ping. Each IP can send at most 10 requests per minute; more answer 429. |
 | `PORT` | Port of the companion website, e.g. `3000`. |
 | `SESSION_SECRET` | Any random string. Signs the website's session cookies. |
 | `FIELD_ENCRYPTION_KEY` | See [Field encryption](#field-encryption). |

@@ -5,7 +5,7 @@ const { logError } = require("../../discordBot/services/logger");
 const { validateWebhookMessage, InvalidMessage } = require("../validateWebhookMessage");
 const { webhookRateLimit } = require("../webhookRateLimit");
 
-const MAX_BODY_BYTES = 1000;
+const MAX_BODY_BYTES = 3000;
 
 const router = express.Router();
 

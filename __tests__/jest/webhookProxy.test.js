@@ -90,6 +90,45 @@ test("a GitHub Actions failure embed is forwarded", async () => {
   );
 });
 
+test("an actions-status-discord style embed with a long commit message is forwarded", async () => {
+  const repository = "example-org/example-app";
+  const commit = "0123456789abcdef0123456789abcdef01234567";
+  const runUrl = `https://github.com/${repository}/actions/runs/1000000002`;
+  const commitMessage = "Add the deployment workflow. ".repeat(17);
+  const body = {
+    embeds: [
+      {
+        title: "Success: Build failed! Example app pipeline encountered an error",
+        color: 5763719,
+        url: runUrl,
+        description: [
+          "**Deployment Details**",
+          `**Commit:** ${commit}`,
+          `**Message:** ${commitMessage}`,
+          "**Author:** Example Author",
+          "**Workflow:** Build and deploy",
+          "**Job:** notify"
+        ].join("\n"),
+        timestamp: "2026-01-01T12:00:00.000Z",
+        fields: [
+          { name: "Repository", value: `[${repository}](https://github.com/${repository})`, inline: true },
+          { name: "Ref", value: "refs/heads/main", inline: true },
+          {
+            name: "Event - push",
+            value: `[\`0123456\`](https://github.com/${repository}/commit/${commit}) ${commitMessage}`,
+            inline: false
+          },
+          { name: "Triggered by", value: "Example Author", inline: true },
+          { name: "Workflow", value: `[Build and deploy](${runUrl})`, inline: true }
+        ]
+      }
+    ]
+  };
+  expect(Buffer.byteLength(JSON.stringify(body))).toBeGreaterThan(1900);
+  await api.post(`/webhooks/${allowedId}`).send(body).expect(200);
+  expect(axios.post).toHaveBeenCalledTimes(1);
+});
+
 test("an embed with fields, footer, author and GitHub urls is forwarded", async () => {
   const embed = {
     title: "Build",
@@ -106,12 +145,12 @@ test("an embed with fields, footer, author and GitHub urls is forwarded", async 
   expect(axios.post).toHaveBeenCalledTimes(1);
 });
 
-test("a body over 1000 bytes answers 413", async () => {
+test("a body over 3000 bytes answers 413", async () => {
   const response = await api
     .post(`/webhooks/${allowedId}`)
-    .send({ content: "a".repeat(1000) })
+    .send({ content: "a".repeat(3000) })
     .expect(413);
-  expect(response.text).toContain("1000");
+  expect(response.text).toContain("3000");
   expect(axios.post).not.toHaveBeenCalled();
 });
 
