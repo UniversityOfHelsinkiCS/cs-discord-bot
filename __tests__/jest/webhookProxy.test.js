@@ -209,6 +209,9 @@ test.each([
   ["a GitHub-lookalike host", { content: "https://github.com.evil.com/x" }, "github.com.evil.com"],
   ["userinfo spoofing", { content: "https://github.com@evil.com/x" }, "evil.com"],
   ["a non-http link", { content: "ftp://github.com/x" }, "ftp://github.com/x"],
+  ["a link glued to markdown", { content: "**Build:**https://evil.com/x" }, "https://evil.com/x"],
+  ["an angle-bracketed link", { content: "<https://evil.com>" }, "https://evil.com"],
+  ["a long run of scheme characters", { content: `${"a".repeat(2900)}://evil.com` }, "evil.com"],
   ["a non-GitHub embed url", { embeds: [{ title: "a", url: "https://example.com" }] }, "embeds[0].url"],
   ["a non-GitHub field link", { embeds: [{ fields: [{ name: "a", value: "http://x.io" }] }] }, "fields[0].value"],
   ["too many embeds", { embeds: Array(11).fill({ title: "a" }) }, "at most 10"],
@@ -222,8 +225,26 @@ test.each([
     .send(JSON.stringify(body))
     .expect(400);
   expect(response.text).toContain(expectedText);
+  expect(response.headers["content-type"]).toMatch(/^text\/plain/);
   expect(axios.post).not.toHaveBeenCalled();
 });
+
+test("a field name containing HTML is answered as plain text", async () => {
+  const response = await api
+    .post(`/webhooks/${allowedId}`)
+    .send({ content: "hi", "<img src=x onerror=alert(1)>": "x" })
+    .expect(400);
+  expect(response.headers["content-type"]).toMatch(/^text\/plain/);
+  expect(response.text).toContain("<img src=x onerror=alert(1)>");
+});
+
+test.each(["**Build:**https://github.com/org/repo", "<https://github.com/org/repo>", "https://gist.github.com/org/1"])(
+  "GitHub link %s is accepted",
+  async (content) => {
+    await api.post(`/webhooks/${allowedId}`).send({ content }).expect(200);
+    expect(axios.post).toHaveBeenCalledTimes(1);
+  }
+);
 
 test("requests over the per-minute limit answer 429 without a request to Discord", async () => {
   for (let i = 0; i < MAX_REQUESTS_PER_WINDOW; i++) {

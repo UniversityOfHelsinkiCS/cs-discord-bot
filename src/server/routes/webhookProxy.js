@@ -46,7 +46,7 @@ const requireValidMessage = (req, res, next) => {
     next();
   } catch (error) {
     if (!(error instanceof InvalidMessage)) throw error;
-    res.status(400).send(error.message);
+    res.status(400).type("text/plain").send(error.message);
   }
 };
 

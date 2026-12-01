@@ -1,6 +1,7 @@
 const MAX_EMBEDS = 10;
 const MAX_FIELDS = 25;
-const LINK_PATTERN = /[a-z][a-z0-9+.-]*:\/\/[^\s<>()[\]]*/gi;
+const LINK_DELIMITERS = /[\s<>()[\]]+/;
+const SCHEME_CHARACTER = /[a-z0-9+.-]/i;
 
 const ONLY_TEXT_ALLOWED = "Only text, embeds and links to GitHub can be sent.";
 
@@ -16,6 +17,15 @@ const isGithubLink = (link) => {
     return false;
   }
 };
+
+const findLinks = (text) =>
+  text.split(LINK_DELIMITERS).flatMap((token) => {
+    const separatorIndex = token.indexOf("://");
+    if (separatorIndex === -1) return [];
+    let schemeStart = separatorIndex;
+    while (schemeStart > 0 && SCHEME_CHARACTER.test(token[schemeStart - 1])) schemeStart--;
+    return [token.slice(schemeStart)];
+  });
 
 const checkObject = (value, path, allowedKeys) => {
   if (!isPlainObject(value)) {
@@ -41,7 +51,7 @@ const collectText = (texts, value, path) => {
   if (typeof value !== "string") {
     throw new InvalidMessage(`${path} must be text.`);
   }
-  const outsideLink = (value.match(LINK_PATTERN) ?? []).find((link) => !isGithubLink(link));
+  const outsideLink = findLinks(value).find((link) => !isGithubLink(link));
   if (outsideLink) {
     throw new InvalidMessage(`${path} links to ${outsideLink}. Only links to GitHub are allowed.`);
   }
